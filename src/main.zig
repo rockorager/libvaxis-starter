@@ -41,14 +41,18 @@ const MyApp = struct {
     vx: vaxis.Vaxis,
     /// A mouse event that we will handle in the draw cycle
     mouse: ?vaxis.Mouse,
+    /// A buffer for the TTY
+    buf: []u8,
 
     pub fn init(allocator: std.mem.Allocator) !MyApp {
+        const buf = try allocator.alloc(u8, 4096);
         return .{
             .allocator = allocator,
             .should_quit = false,
-            .tty = try vaxis.Tty.init(),
+            .tty = try vaxis.Tty.init(buf),
             .vx = try vaxis.init(allocator, .{}),
             .mouse = null,
+            .buf = buf,
         };
     }
 
@@ -58,6 +62,7 @@ const MyApp = struct {
         // memory
         self.vx.deinit(self.allocator, self.tty.anyWriter());
         self.tty.deinit();
+        self.allocator.free(self.buf);
     }
 
     pub fn run(self: *MyApp) !void {
@@ -99,9 +104,9 @@ const MyApp = struct {
 
             // It's best to use a buffered writer for the render method. TTY provides one, but you
             // may use your own. The provided bufferedWriter has a buffer size of 4096
-            var buffered = self.tty.bufferedWriter();
+            var buffered = self.tty.anyWriter();
             // Render the application to the screen
-            try self.vx.render(buffered.writer().any());
+            try self.vx.render(buffered);
             try buffered.flush();
         }
     }
@@ -142,8 +147,8 @@ const MyApp = struct {
         const child = win.child(.{
             .x_off = (win.width / 2) - 7,
             .y_off = win.height / 2 + 1,
-            .width = .{ .limit = msg.len },
-            .height = .{ .limit = 1 },
+            .width = msg.len,
+            .height = 1,
         });
 
         // mouse events are much easier to handle in the draw cycle. Windows have a helper method to
@@ -159,7 +164,7 @@ const MyApp = struct {
         // Print a text segment to the screen. This is a helper function which iterates over the
         // text field for graphemes. Alternatively, you can implement your own print functions and
         // use the writeCell API.
-        _ = try child.printSegment(.{ .text = msg, .style = style }, .{});
+        _ = child.printSegment(.{ .text = msg, .style = style }, .{});
     }
 };
 
